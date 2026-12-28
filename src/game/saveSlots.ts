@@ -4,6 +4,7 @@ import { createDefaultSave, migrateSave } from './rules';
 import { decodeAndValidateSave } from './WorldEventsData';
 import {
   AccountSaveStore,
+  AuthUser,
   SaveData,
   SaveSlotSummary,
   SectPathId,
@@ -30,13 +31,83 @@ export function getAccountStorageKey(uid: string | null = activeUserId): string 
   return `${ACCOUNT_SAVE_KEY}_${uid}`;
 }
 
+export function isCurrentUserGuest(user: AuthUser | null | undefined): boolean {
+  if (!user) return true;
+  if (typeof user.isGuest === 'boolean') return user.isGuest;
+  return user.provider === 'guest' || user.uid === 'guest';
+}
+
+export function isValidStartedSave(raw: unknown): raw is SaveData {
+  if (!raw || typeof raw !== 'object') return false;
+  const s = raw as Record<string, unknown>;
+  if (s.hasStarted !== true) return false;
+  if (typeof s.playerName !== 'string' || s.playerName.trim().length === 0) return false;
+  const hasRealmStr = typeof s.realm === 'string' && s.realm.trim().length > 0;
+  const hasRealmIdx =
+    typeof s.realmIndex === 'number' &&
+    Number.isFinite(s.realmIndex) &&
+    s.realmIndex >= 0 &&
+    s.realmIndex < REALMS.length;
+  return hasRealmStr || hasRealmIdx;
+}
+
+export function findValidGuestContinueSlotFromStorage(
+  storage: StorageLike | null = getDefaultStorage()
+): { slotIndex: 0 | 1 | 2; save: SaveData } | null {
+  if (!storage) return null;
+  try {
+    const rawAccount = storage.getItem(ACCOUNT_SAVE_KEY);
+    if (rawAccount) {
+      const parsed = JSON.parse(rawAccount) as Partial<AccountSaveStore>;
+      if (parsed && Array.isArray(parsed.slots) && parsed.slots.length === 3) {
+        const preferred: 0 | 1 | 2 =
+          parsed.activeSlot === 1 ? 1 : parsed.activeSlot === 2 ? 2 : 0;
+        const order: Array<0 | 1 | 2> = [
+          preferred,
+          ...(([0, 1, 2] as const).filter((i) => i !== preferred)),
+        ];
+        for (const idx of order) {
+          const candidate = parsed.slots[idx];
+          if (isValidStartedSave(candidate)) {
+            return {
+              slotIndex: idx,
+              save: migrateSave(candidate as unknown as Record<string, unknown>),
+            };
+          }
+        }
+      }
+    }
+
+    const legacyRaw = storage.getItem(INITIAL_SAVE_KEY) || storage.getItem(LEGACY_SAVE_KEY);
+    if (legacyRaw) {
+      const parsedLegacy = JSON.parse(legacyRaw) as unknown;
+      if (isValidStartedSave(parsedLegacy)) {
+        return {
+          slotIndex: 0,
+          save: migrateSave(parsedLegacy as unknown as Record<string, unknown>),
+        };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function canGuestContinue(
+  user: AuthUser | null | undefined,
+  storage: StorageLike | null = getDefaultStorage()
+): boolean {
+  return isCurrentUserGuest(user) && findValidGuestContinueSlotFromStorage(storage) !== null;
+}
+
 export function copyGuestStoreToUserIfEmpty(
   uid: string,
   storage: StorageLike | null = getDefaultStorage()
 ): void {
   if (!storage || !uid || uid === 'guest') return;
   const userKey = getAccountStorageKey(uid);
-  if (!storage.getItem(userKey)) {
+  if (!storage.getItem(userKey) && findValidGuestContinueSlotFromStorage(storage)) {
     const guestRaw = storage.getItem(ACCOUNT_SAVE_KEY);
     if (guestRaw) {
       storage.setItem(userKey, guestRaw);
@@ -122,7 +193,7 @@ export function saveAccountStore(
     storage.setItem(getAccountStorageKey(), JSON.stringify(store));
     if (!activeUserId) {
       const active = store.slots[store.activeSlot];
-      if (active) {
+      if (active && active.hasStarted === true) {
         storage.setItem(INITIAL_SAVE_KEY, JSON.stringify(active));
       } else {
         storage.removeItem?.(INITIAL_SAVE_KEY);
@@ -167,7 +238,12 @@ export function createSaveInSlot(
 ): { store: AccountSaveStore; save: SaveData } {
   const store = loadAccountStore(storage);
   const cleanName = playerName.trim() || 'Lâm Phong';
-  const fresh = createDefaultSave(sectPath, cleanName, primaryWeapon);
+  const baseFresh = createDefaultSave(sectPath, cleanName, primaryWeapon);
+  const fresh: SaveData = {
+    ...baseFresh,
+    realm: REALMS[Math.max(0, Math.min(REALMS.length - 1, baseFresh.realmIndex))].name,
+    hasStarted: true,
+  };
   const nextSlots: [SaveData | null, SaveData | null, SaveData | null] = [...store.slots] as [
     SaveData | null,
     SaveData | null,
@@ -235,6 +311,7 @@ export function listSlotSummaries(store: AccountSaveStore): SaveSlotSummary[] {
         sectPath: 'chinh_dao',
         realmName: 'Chưa khởi tạo',
         realmIndex: 0,
+        hasStarted: false,
         updatedAt: 0,
         totalKills: 0,
         spiritStones: 0,
@@ -246,8 +323,9 @@ export function listSlotSummaries(store: AccountSaveStore): SaveSlotSummary[] {
       empty: false,
       playerName: s.playerName,
       sectPath: s.sectPath ?? 'chinh_dao',
-      realmName: realm.name,
+      realmName: s.realm?.trim() || realm.name,
       realmIndex: s.realmIndex,
+      hasStarted: s.hasStarted === true,
       updatedAt: s.updatedAt ?? 0,
       totalKills: s.totalKills ?? 0,
       spiritStones: s.spiritStones ?? 0,

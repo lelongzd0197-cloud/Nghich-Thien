@@ -305,6 +305,8 @@ export function createDefaultSave(
     playerName,
     sectPath,
     realmIndex: 0,
+    realm: REALMS[0].name,
+    hasStarted: false,
     tuVi: 0,
     spiritStones: 45,
     bloodHerbs: 2,
@@ -504,12 +506,24 @@ export function migrateSave(raw: Record<string, unknown>): SaveData {
       ? (raw.equippedTalisman as BattleTalismanId)
       : 'thunder_talisman';
 
+  const resolvedRealmIndex =
+    typeof raw.realmIndex === 'number' && Number.isFinite(raw.realmIndex)
+      ? Math.max(0, Math.min(REALMS.length - 1, Math.floor(raw.realmIndex)))
+      : 0;
+  const resolvedRealmName =
+    typeof raw.realm === 'string' && raw.realm.trim().length > 0
+      ? raw.realm.trim()
+      : REALMS[resolvedRealmIndex].name;
+
   return {
     ...base,
     ...raw,
     version: '1.0',
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
     sectPath: rawSect,
+    realmIndex: resolvedRealmIndex,
+    realm: resolvedRealmName,
+    hasStarted: raw.hasStarted === true,
     weapon: rawPrimaryWeapon,
     primaryWeapon: rawPrimaryWeapon,
     mails: Array.isArray(raw.mails) ? (raw.mails as SaveData['mails']) : base.mails,
@@ -521,7 +535,6 @@ export function migrateSave(raw: Record<string, unknown>): SaveData {
     welcomeMailSent: typeof raw.welcomeMailSent === 'boolean' ? raw.welcomeMailSent : true,
     bloodHerbs: typeof raw.bloodHerbs === 'number' ? raw.bloodHerbs : (typeof raw.herbs === 'number' ? raw.herbs : base.bloodHerbs),
     healPills: typeof raw.healPills === 'number' ? raw.healPills : (typeof raw.pills === 'number' ? raw.pills : base.healPills),
-    realmIndex: typeof raw.realmIndex === 'number' ? Math.max(0, Math.min(REALMS.length - 1, raw.realmIndex)) : base.realmIndex,
     storyQuests,
     unlockedMounts: Array.isArray(raw.unlockedMounts) ? (raw.unlockedMounts as SaveData['unlockedMounts']) : base.unlockedMounts,
     arenaChampion: Boolean(raw.arenaChampion),
@@ -584,3 +597,5 @@ export function migrateSave(raw: Record<string, unknown>): SaveData {
     eastSeaPearls: typeof raw.eastSeaPearls === 'number' ? Math.max(0, raw.eastSeaPearls) : 0,
   };
 }
+
+export const migrateSaveData = migrateSave;

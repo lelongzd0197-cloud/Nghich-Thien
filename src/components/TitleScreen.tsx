@@ -3,12 +3,15 @@ import { Moon, Plus, Trash2, UserCircle2, Volume2, VolumeX } from 'lucide-react'
 import { Sun } from 'lucide-react';
 import { GAME_SUBTITLE, GAME_TITLE, TITLE_BG_DAY, TITLE_BG_NIGHT_CLEAN, TITLE_BG_NIGHT_LOGO } from '../game/data';
 import { SECTS } from '../game/SectMeridianData';
+import { isCurrentUserGuest } from '../game/saveSlots';
 import { AuthUser, SaveSlotSummary, SectPathId } from '../game/types';
 
 interface TitleScreenProps {
   slots: SaveSlotSummary[];
   activeSlot: 0 | 1 | 2;
   onContinueSlot: (slotIndex: 0 | 1 | 2) => void;
+  onContinueGuest: () => void;
+  hasValidGuestSave: boolean;
   onBeginCreateInSlot: (slotIndex: 0 | 1 | 2, playerName: string) => void;
   onDeleteSlot: (slotIndex: 0 | 1 | 2) => void;
   muted: boolean;
@@ -24,6 +27,8 @@ export function TitleScreen({
   slots,
   activeSlot,
   onContinueSlot,
+  onContinueGuest,
+  hasValidGuestSave,
   onBeginCreateInSlot,
   onDeleteSlot,
   muted,
@@ -60,8 +65,15 @@ export function TitleScreen({
 
   const useBakedNightLogo = isNight && GAME_TITLE === 'Nghịch Thiên';
   const nightSrc = GAME_TITLE === 'Nghịch Thiên' ? TITLE_BG_NIGHT_LOGO : TITLE_BG_NIGHT_CLEAN;
-  const populatedCount = slots.filter((s) => !s.empty).length;
-  const primarySlot = slots[activeSlot] && !slots[activeSlot].empty ? slots[activeSlot] : slots.find((s) => !s.empty) ?? null;
+  const isGuest = isCurrentUserGuest(authUser);
+  const populatedCount = slots.filter((s) => !s.empty && s.hasStarted === true).length;
+  const guestContinueSlot =
+    isGuest && hasValidGuestSave
+      ? (slots[activeSlot] && !slots[activeSlot].empty && slots[activeSlot].hasStarted === true
+          ? slots[activeSlot]
+          : slots.find((s) => !s.empty && s.hasStarted === true) ?? null)
+      : null;
+  const canClickGuestContinue = isGuest && hasValidGuestSave;
 
   const handleConfirmName = () => {
     if (creatingSlot === null) return;
@@ -129,7 +141,7 @@ export function TitleScreen({
             >
               <UserCircle2 className="w-3.5 h-3.5 text-[#6be0c2]" />
               <span>
-                {authUser && authUser.provider !== 'guest'
+                {!isGuest && authUser
                   ? authUser.displayName
                   : 'Đăng Nhập / Đăng Ký'}
               </span>
@@ -349,39 +361,78 @@ export function TitleScreen({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row items-center gap-3">
-            {primarySlot && (
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3">
+            {isGuest ? (
+              <div className="flex flex-col items-center">
+                <button
+                  type="button"
+                  data-start={canClickGuestContinue ? 'true' : undefined}
+                  data-testid="continue-guest-btn"
+                  disabled={!canClickGuestContinue}
+                  aria-disabled={!canClickGuestContinue}
+                  onClick={() => {
+                    if (!canClickGuestContinue) return;
+                    onContinueGuest();
+                  }}
+                  className={`min-w-[235px] px-7 py-3 text-center border transition-all ${
+                    canClickGuestContinue
+                      ? 'bg-[#b53425] hover:bg-[#cc3e2d] active:scale-[0.98] border-[#f5d376] shadow-[0_8px_26px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,240,185,0.38)] cursor-pointer text-[#fff7e2]'
+                      : 'bg-[#1a1f1e]/85 border-[#5a5446] text-[#d6d3cb] opacity-45 cursor-not-allowed pointer-events-none'
+                  }`}
+                >
+                  <div className="text-sm sm:text-base font-bold tracking-wide">
+                    Tiếp Tục Chơi
+                  </div>
+                  <div className="text-[10.5px] font-mono text-[#fde68a] mt-0.5">
+                    {canClickGuestContinue && guestContinueSlot
+                      ? `${guestContinueSlot.playerName} · ${guestContinueSlot.realmName} · ${SECTS[guestContinueSlot.sectPath].shortName}`
+                      : 'Tài Khoản Khách'}
+                  </div>
+                </button>
+                {!canClickGuestContinue && (
+                  <p
+                    data-testid="continue-disabled-hint"
+                    className="mt-1 text-[10.5px] text-neutral-400 text-center max-w-[250px] leading-snug"
+                  >
+                    (Chưa có dữ liệu — Chỉ dành cho Tài Khoản Khách đã chơi)
+                  </p>
+                )}
+              </div>
+            ) : (
               <button
                 type="button"
                 data-start="true"
-                onClick={() => onContinueSlot(primarySlot.slotIndex)}
-                className="min-w-[235px] px-7 py-3 text-center bg-[#b53425] hover:bg-[#cc3e2d] active:scale-[0.98] border border-[#f5d376] shadow-[0_8px_26px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,240,185,0.38)] transition-all cursor-pointer"
+                data-testid="account-enter-btn"
+                onClick={() => setShowSlotPanel(true)}
+                className="min-w-[255px] px-7 py-3 text-center bg-[#1d443d] hover:bg-[#275c52] active:scale-[0.98] border border-[#6be0c2] shadow-[0_8px_26px_rgba(0,0,0,0.7)] transition-all cursor-pointer"
               >
-                <div className="text-sm sm:text-base font-bold tracking-wide text-[#fff7e2]">
-                  Tiếp Tục Tu Luyện
+                <div className="text-sm sm:text-base font-bold tracking-wide text-[#e8fff9]">
+                  Vào Game (Chọn Ô Lưu Tài Khoản)
                 </div>
-                <div className="text-[10.5px] font-mono text-[#fde68a] mt-0.5">
-                  {primarySlot.playerName} · {primarySlot.realmName} · {SECTS[primarySlot.sectPath].shortName}
+                <div className="text-[10.5px] font-mono text-[#a7f3d0] mt-0.5">
+                  {authUser?.displayName} · {populatedCount}/3 Ô Lưu
                 </div>
               </button>
             )}
             <button
               type="button"
-              data-start={!primarySlot ? 'true' : undefined}
+              data-start={isGuest && !canClickGuestContinue ? 'true' : undefined}
               onClick={() => {
                 const emptyIdx = slots.findIndex((s) => s.empty);
                 setNameInput('');
                 setCreatingSlot((emptyIdx >= 0 ? emptyIdx : activeSlot) as 0 | 1 | 2);
               }}
               className={`min-w-[235px] px-7 py-3 text-center border transition-all active:scale-[0.98] cursor-pointer ${
-                primarySlot
-                  ? 'bg-[#15201d]/92 hover:bg-[#1f302b] border-[#caa962] text-[#f5ebd6]'
-                  : 'bg-[#b53425] hover:bg-[#cc3e2d] border-[#f5d376] text-[#fff7e2] shadow-[0_8px_26px_rgba(0,0,0,0.7)]'
+                isGuest && !canClickGuestContinue
+                  ? 'bg-[#b53425] hover:bg-[#cc3e2d] border-[#f5d376] text-[#fff7e2] shadow-[0_8px_26px_rgba(0,0,0,0.7)]'
+                  : 'bg-[#15201d]/92 hover:bg-[#1f302b] border-[#caa962] text-[#f5ebd6]'
               }`}
             >
               <div className="text-sm sm:text-base font-bold tracking-wide">Khởi Đầu Hành Trình</div>
               <div className="text-[10.5px] text-[#e5d8b8]/85 mt-0.5">
-                {primarySlot ? 'Tạo đạo hiệu & chọn 1 trong 5 Môn Phái' : 'Đặt tên & nhập môn tu tiên'}
+                {canClickGuestContinue || !isGuest
+                  ? 'Tạo đạo hiệu & chọn 1 trong 5 Môn Phái'
+                  : 'Đặt tên & nhập môn tu tiên'}
               </div>
             </button>
             <button

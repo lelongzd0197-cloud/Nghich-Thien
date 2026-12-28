@@ -671,6 +671,7 @@ export interface SaveSlotSummary {
   sectPath: SectPathId;
   realmName: string;
   realmIndex: number;
+  hasStarted?: boolean;
   updatedAt: number;
   totalKills: number;
   spiritStones: number;
@@ -803,6 +804,8 @@ export interface SaveData {
   playerName: string;
   sectPath?: SectPathId;
   realmIndex: number;
+  realm?: string;
+  hasStarted?: boolean;
   tuVi: number;
   spiritStones: number;
   bloodHerbs: number;
@@ -985,6 +988,7 @@ export interface AuthUser {
   email: string;
   photoURL?: string;
   provider: 'guest' | 'email' | 'google' | 'facebook';
+  isGuest?: boolean;
   linkedEmail?: boolean;
   linkedGoogle?: boolean;
   linkedFacebook?: boolean;

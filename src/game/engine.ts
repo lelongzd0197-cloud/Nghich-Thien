@@ -107,6 +107,7 @@ import {
   getRealm,
   getZoneForWorldPos,
   migrateSave,
+  migrateSaveData,
 } from './rules';
 import { CHECKIN_REWARDS, findGiftcode, GiftcodeRewardItem } from '../data/giftcodes';
 import { getSavedSessionUser, logoutAuthUser, syncAccountToCloud } from './authService';
@@ -114,9 +115,12 @@ import { coopService } from './coopService';
 import { getGuildLevelBuffPct, GUILD_BOSS_MAX_HP, guildService } from './guildService';
 import { socialService } from './socialService';
 import {
+  canGuestContinue,
   depositToSharedStash,
   encodeAccountBase64,
+  findValidGuestContinueSlotFromStorage,
   importSaveOrAccountPayload,
+  isCurrentUserGuest,
   listSlotSummaries,
   loadAccountStore,
   saveAccountStore,
@@ -694,6 +698,8 @@ export class CultivationEngine {
     this.ctx.imageSmoothingEnabled = false;
     this.callbacks = callbacks;
 
+    this.authUser = getSavedSessionUser();
+    setActiveStorageUser(this.authUser?.uid ?? null);
     this.accountStore = loadAccountStore();
     this.save = this.loadSave();
     this.atlas = createSpriteAtlas();
@@ -882,9 +888,11 @@ export class CultivationEngine {
   }
 
   private persistCurrentState() {
+    if (!this.save.hasStarted) return;
     try {
       this.save.version = '1.0';
       this.save.updatedAt = Date.now();
+      this.save.realm = getRealm(this.save.realmIndex).name;
       this.save.farmPlots = this.mainMap.farmPlots.map((p) => ({
         status: p.status,
         seedKind: p.seedKind,
@@ -1053,6 +1061,24 @@ export class CultivationEngine {
     this.phase = 'playing';
     this.callbacks.onOpenModal('none');
     this.pushHud();
+  }
+
+  public continueAsGuest(): boolean {
+    if (!isCurrentUserGuest(this.authUser)) return false;
+    const valid = findValidGuestContinueSlotFromStorage();
+    if (!valid) return false;
+    this.audio.unlock();
+    setActiveStorageUser(null);
+    const migrated = migrateSaveData(valid.save as unknown as Record<string, unknown>);
+    const res = switchActiveSlot(valid.slotIndex);
+    this.accountStore = res.store;
+    this.save = {
+      ...migrated,
+      hasStarted: true,
+      realm: migrated.realm?.trim() || getRealm(migrated.realmIndex).name,
+    };
+    this.reloadRuntimeFromActiveSave(`Tiếp tục tu luyện [${this.save.playerName}]!`);
+    return true;
   }
 
   public playReplyChime() {
@@ -2325,6 +2351,10 @@ export class CultivationEngine {
     return this.accountStore;
   }
 
+  public getAccountStoreReadOnly(): AccountSaveStore {
+    return this.accountStore;
+  }
+
   public getSlotSummaries(): SaveSlotSummary[] {
     return listSlotSummaries(this.accountStore);
   }
@@ -2334,7 +2364,7 @@ export class CultivationEngine {
     const res = switchActiveSlot(slotIndex);
     this.accountStore = res.store;
     if (res.save) {
-      this.save = res.save;
+      this.save = migrateSaveData(res.save as unknown as Record<string, unknown>);
       this.reloadRuntimeFromActiveSave(`Đã chuyển sang Nhân Vật [${this.save.playerName}]!`);
     } else {
       this.pushHud();
@@ -9049,6 +9079,7 @@ export class CultivationEngine {
   }
 
   public applyAuthUser(user: AuthUser, firstTimeLinkReward = false) {
+    const wasOnTitle = this.phase === 'title';
     this.authUser = user;
     setActiveStorageUser(user.uid);
     this.accountStore = loadAccountStore();
@@ -9062,7 +9093,11 @@ export class CultivationEngine {
     } else {
       this.showToast(`Chào mừng đạo hữu ${user.displayName}!`);
     }
-    this.reloadRuntimeFromActiveSave(`Đã đồng bộ tài khoản [${user.displayName}].`);
+    if (wasOnTitle) {
+      this.pushHud();
+    } else {
+      this.reloadRuntimeFromActiveSave(`Đã đồng bộ tài khoản [${user.displayName}].`);
+    }
     if (user.uid !== 'guest') {
       void syncAccountToCloud(user.uid, this.accountStore);
     }
@@ -9074,8 +9109,11 @@ export class CultivationEngine {
     setActiveStorageUser(null);
     this.accountStore = loadAccountStore();
     this.save = this.loadSave();
-    this.reloadRuntimeFromActiveSave('Đã đăng xuất về chế độ Khách.');
     this.phase = 'title';
+    this.keys.clear();
+    this.mouseDown = false;
+    this.callbacks.onOpenModal('none');
+    this.showToast('Đã đăng xuất về chế độ Khách.');
     this.pushHud();
   }
 
@@ -9583,7 +9621,9 @@ export class CultivationEngine {
     }
     this.audio.unlock();
     if (this.phase === 'title') {
-      if (e.code === 'Enter' || e.code === 'Space') this.beginGame();
+      if ((e.code === 'Enter' || e.code === 'Space') && canGuestContinue(this.authUser)) {
+        this.continueAsGuest();
+      }
       return;
     }
     if (e.code === 'Escape') {

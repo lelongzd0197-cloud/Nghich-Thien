@@ -77,7 +77,12 @@ export function getSavedSessionUser(): AuthUser | null {
     const raw = localStorage.getItem(SESSION_USER_KEY);
     if (raw) {
       const u = JSON.parse(raw) as AuthUser;
-      if (u && u.uid) return u;
+      if (u && u.uid) {
+        return {
+          ...u,
+          isGuest: typeof u.isGuest === 'boolean' ? u.isGuest : u.provider === 'guest' || u.uid === 'guest',
+        };
+      }
     }
   } catch {
     // ignore
@@ -104,6 +109,7 @@ export function makeGuestUser(): AuthUser {
     displayName: 'Đạo Hữu Khách',
     email: '',
     provider: 'guest',
+    isGuest: true,
     linkedEmail: false,
     linkedGoogle: false,
     linkedFacebook: false,
@@ -135,6 +141,7 @@ export async function registerWithEmail(
         displayName: cleanName,
         email: cleanEmail,
         provider: 'email',
+        isGuest: false,
         linkedEmail: true,
         linkedGoogle: false,
         linkedFacebook: false,
@@ -174,6 +181,7 @@ export async function registerWithEmail(
     displayName: cleanName,
     email: cleanEmail,
     provider: 'email',
+    isGuest: false,
     linkedEmail: true,
     linkedGoogle: false,
     linkedFacebook: false,
@@ -201,6 +209,7 @@ export async function loginWithEmail(
         email: cred.user.email || cleanEmail,
         photoURL: cred.user.photoURL || undefined,
         provider: 'email',
+        isGuest: false,
         linkedEmail: true,
         linkedGoogle: cred.user.providerData.some((p) => p.providerId === 'google.com'),
         linkedFacebook: cred.user.providerData.some((p) => p.providerId === 'facebook.com'),
@@ -225,6 +234,7 @@ export async function loginWithEmail(
     displayName: found.displayName,
     email: found.email,
     provider: found.provider,
+    isGuest: false,
     linkedEmail: true,
     linkedGoogle: Boolean(found.linkedGoogle),
     linkedFacebook: Boolean(found.linkedFacebook),
@@ -250,6 +260,7 @@ export async function loginWithProvider(
         email: cred.user.email || '',
         photoURL: cred.user.photoURL || undefined,
         provider,
+        isGuest: false,
         linkedGoogle: provider === 'google' || cred.user.providerData.some((p) => p.providerId === 'google.com'),
         linkedFacebook: provider === 'facebook' || cred.user.providerData.some((p) => p.providerId === 'facebook.com'),
       };
@@ -272,6 +283,7 @@ export async function loginWithProvider(
     displayName: provider === 'google' ? email.split('@')[0] : `${email.split('@')[0]} (FB)`,
     email,
     provider,
+    isGuest: false,
     linkedGoogle: provider === 'google',
     linkedFacebook: provider === 'facebook',
   };
@@ -297,6 +309,7 @@ export async function linkAccountProvider(
       const firstTimeReward = !current.linkRewardClaimed;
       const updated: AuthUser = {
         ...current,
+        isGuest: false,
         linkedGoogle: current.linkedGoogle || provider === 'google',
         linkedFacebook: current.linkedFacebook || provider === 'facebook',
         linkRewardClaimed: true,
@@ -314,6 +327,7 @@ export async function linkAccountProvider(
   const updated: AuthUser = {
     ...current,
     uid: current.uid === 'guest' ? `linked_${Date.now().toString(36)}` : current.uid,
+    isGuest: false,
     email: current.email || email,
     linkedGoogle: current.linkedGoogle || provider === 'google',
     linkedFacebook: current.linkedFacebook || provider === 'facebook',

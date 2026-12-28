@@ -36,7 +36,7 @@ import { TournamentModal } from './components/TournamentModal';
 import { linkAccountProvider } from './game/authService';
 import { MOUNTS, WEAPONS } from './game/data';
 import { CultivationEngine } from './game/engine';
-import { listSlotSummaries, loadAccountStore } from './game/saveSlots';
+import { canGuestContinue, listSlotSummaries, loadAccountStore } from './game/saveSlots';
 import { SECTS } from './game/SectMeridianData';
 import { CoopMember, HudSnapshot, ModalType, SaveSlotSummary, SectPathId, WeaponId } from './game/types';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -117,7 +117,7 @@ export default function App() {
     if (hud?.phase === 'title') {
       refreshSlots();
     }
-  }, [hud?.phase, refreshSlots]);
+  }, [hud?.phase, hud?.authUser?.uid, refreshSlots]);
 
   const handleAttachMinimap = useCallback((el: HTMLCanvasElement | null) => {
     engineRef.current?.attachMinimap(el);
@@ -164,7 +164,8 @@ export default function App() {
       }
     : null;
 
-  const accountStore = engineRef.current?.getAccountStore() ?? loadAccountStore();
+  const accountStore = engineRef.current?.getAccountStoreReadOnly() ?? loadAccountStore();
+  const hasValidGuestSave = canGuestContinue(hud?.authUser ?? null);
 
   return (
     <main className="relative w-full h-full overflow-hidden bg-[#0e1512]">
@@ -180,9 +181,13 @@ export default function App() {
           activeSlot={hud.activeSlot}
           muted={hud.muted}
           authUser={hud.authUser}
+          hasValidGuestSave={hasValidGuestSave}
           onOpenAuth={() => setModal('auth')}
           onToggleMute={() => engineRef.current?.toggleMute()}
           onInputFocusChange={handleInputFocusChange}
+          onContinueGuest={() => {
+            engineRef.current?.continueAsGuest();
+          }}
           onContinueSlot={(slotIdx) => {
             engineRef.current?.switchSlot(slotIdx);
             engineRef.current?.beginGame();

@@ -21,6 +21,7 @@ import {
   evaluateAlchemyQuality,
   getZoneForTile,
   migrateSave,
+  migrateSaveData,
 } from './rules';
 import { getTribulationConfig } from './BreakthroughVFX';
 import {
@@ -71,11 +72,14 @@ import {
 import {
   SHARED_STASH_CAPACITY,
   StorageLike,
+  canGuestContinue,
   createSaveInSlot,
   deleteSaveSlot,
   depositToSharedStash,
   encodeAccountBase64,
   importSaveOrAccountPayload,
+  isCurrentUserGuest,
+  isValidStartedSave,
   listSlotSummaries,
   loadAccountStore,
   switchActiveSlot,
@@ -547,5 +551,49 @@ test('Chuyên Tu 1 Vũ Khí & Lượt 36-41: primaryWeapon migration, 80% drop b
   assert.equal(getGuildLevelBuffPct(1), 3);
   assert.equal(getGuildLevelBuffPct(5), 15);
   assert.equal(getGuildLevelBuffPct(9), 15);
+});
+
+test('Title Continue button lock: Guest-only, requires playerName + realm + hasStarted === true', () => {
+  const mem = createMemoryStorage();
+  const guestUser = { uid: 'guest', displayName: 'Khách', email: '', provider: 'guest' as const, isGuest: true };
+  const emailUser = { uid: 'u_123', displayName: 'DaoHuu', email: 'a@b.com', provider: 'email' as const, isGuest: false };
+
+  // Brand-new empty storage -> locked
+  assert.equal(isCurrentUserGuest(null), true);
+  assert.equal(isCurrentUserGuest(guestUser), true);
+  assert.equal(isCurrentUserGuest(emailUser), false);
+  assert.equal(canGuestContinue(null, mem), false);
+  assert.equal(canGuestContinue(guestUser, mem), false);
+  assert.equal(canGuestContinue(emailUser, mem), false);
+
+  // Default unstarted save has hasStarted === false -> still locked
+  const defaultUnstarted = createDefaultSave('chinh_dao', 'Lâm Phong', 'kiem');
+  assert.equal(defaultUnstarted.hasStarted, false);
+  assert.equal(isValidStartedSave(defaultUnstarted), false);
+  mem.setItem(
+    ACCOUNT_SAVE_KEY,
+    JSON.stringify({ version: '1.0', activeSlot: 0, slots: [defaultUnstarted, null, null], sharedStash: [] })
+  );
+  assert.equal(canGuestContinue(guestUser, mem), false);
+
+  // Incomplete save (missing playerName or missing realm) -> locked
+  assert.equal(isValidStartedSave({ playerName: '', realm: 'Luyện Khí tầng 1', hasStarted: true }), false);
+  assert.equal(isValidStartedSave({ playerName: 'Hàn Lập', hasStarted: true }), false);
+  assert.equal(isValidStartedSave({ playerName: 'Hàn Lập', realm: 'Trúc Cơ', hasStarted: false }), false);
+
+  // Completed character creation stamps hasStarted === true and realm -> unlocked ONLY for Guest
+  const created = createSaveInSlot(0, 'Hàn Lập', 'ma_dao', mem, 'dao');
+  assert.equal(created.save.hasStarted, true);
+  assert.ok((created.save.realm ?? '').length > 0);
+  assert.equal(canGuestContinue(guestUser, mem), true);
+  assert.equal(canGuestContinue(null, mem), true);
+  // Logged-in user must NEVER unlock the Guest "Tiếp Tục Chơi" button
+  assert.equal(canGuestContinue(emailUser, mem), false);
+
+  // migrateSaveData preserves hasStarted === true and fills defaults safely
+  const migrated = migrateSaveData({ playerName: 'Hàn Lập', realm: 'Kim Đan', hasStarted: true, weapon: 'cung' });
+  assert.equal(migrated.hasStarted, true);
+  assert.equal(migrated.realm, 'Kim Đan');
+  assert.equal(migrated.primaryWeapon, 'cung');
 });
 
