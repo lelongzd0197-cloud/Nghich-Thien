@@ -1,0 +1,29 @@
+{
+  "name": "Nghịch Thiên — Tu Tiên 2D Pixel",
+  "short_name": "Nghịch Thiên",
+  "description": "Game RPG Tu Tiên 2D Pixel với 5 Đại Môn Phái, 10 bản đồ tiên cảnh, 6 binh khí Ngũ Hành, Độ Thiên Kiếp và Cổ Chiến Trường 5v5.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "theme_color": "#0b1210",
+  "background_color": "#0b1210",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

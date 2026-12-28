@@ -1,0 +1,6 @@
+{
+  "name": "Vân Sơn Đạo Lộ",
+  "description": "Game web RPG 2D Pixel Art chủ đề Tu Tiên với chu kỳ ngày đêm, ba vùng đất liên thông, chiến đấu Ngũ Hành, luyện đan linh điền, ngự kiếm phi hành và độ Thiên Kiếp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
